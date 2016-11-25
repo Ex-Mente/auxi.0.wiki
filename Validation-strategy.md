@@ -1,0 +1,13 @@
+This page documents thoughts about validation in auxi objects. The current system is that all objects which derive from `auxi.core.Object` have a `_validate_params_` method which is supposed to be called in the `__init__` method and should raise exceptions if any of the parameters are not correct.
+
+Issues with the code as it stands (2016-11-25) are:
+
+* The number and nature of parameters to objects which derive from `Object` can change. This means one cannot "blindly" call `super()._validate_params_` as one would need to know what to pass to it. Most linters also complain about overriding a method with different parameters.
+* In the current situation `_validate_params_` is a do-nothing stub, which is not great practise. And because inheriting objects call it, it is hard to remove.
+
+Here are some thoughts about fixing some of these issues:
+
+* Use properties for validation which can be done one-at-a-time. We can start with simple attributes and if any of them need to be validated, we can make them properties and check them in the setter. This has the advantage of completely automatic propagation to all the classes which inherit from the one which started the validation. It also catches any places where invalid values are set by calling code (at the moment `_validate_params_` is called only in `__init__`, so I can easily initialise a valid object and then set the attribute to an invalid value afterward.
+* Generate properties using some kind of schema validator (like [FormEncode](http://www.formencode.org/en/latest/index.html)) 
+* For particular validations which need to be called for multiple arguments, use specific named validation code. For instance, let's say that the `description` of an object needs to reference the `name`. Since we need to know this function's arguments anyway, we're not losing much by calling it `_validate_description_(name, description)` instead of `_validate_params_(name, description)`.
+* Include a generic `check` method for all these objects which checks the object's fields in-place. This has the advantage that one can blindly call `self.check()` at the end of `__init__`. One can place this in the guidelines and just say you alwas do `self.check()` at the end of `__init__`. This code can just access fields in-place. This is still not as good as having property checks, because it forces calling code to run `check` after changing things, but it would be bad calling `check` in property setting code as it could make it impossible to reach a valid state if there are mutual dependencies (for instance, let's say that there is a constraint `self.a*self.b > 0`. I initialise the object with `a=1` and `b=2`. Now I can't do `a, b = -1, -1` because the first assignment fails the check.)
